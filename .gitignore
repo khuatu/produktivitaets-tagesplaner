@@ -1,0 +1,19 @@
+# Persönliche Tagespläne standardmäßig NICHT mit ins Repo pushen
+# (Entferne die folgende Zeile nur, wenn dein Repo PRIVAT ist und du deine Pläne in Git versionieren willst)
+plans/
+
+# Python Bytecode & virtuelle Umgebungen
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# IDE- & Betriebssystem-Dateien
+.idea/
+.vscode/
+*.tmp
+.DS_Store
+Thumbs.db

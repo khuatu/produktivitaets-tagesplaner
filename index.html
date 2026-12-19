@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Produktivitäts-Tagesplaner v18</title>
+  <link rel="stylesheet" href="styles.css">
+  <!-- defer: lädt parallel, führt aber erst nach fertigem DOM exakt in dieser Reihenfolge aus -->
+  <script defer src="js/storage.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/contextmenu.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <main class="app">
+    <section class="panel" id="panel">
+      <!-- Zeile 1: Zeit, Plan-Verwaltung, Import/Export & Theme -->
+      <div class="bar">
+        <label class="inline-field">Start <input id="start" type="time" value="09:00"></label>
+        <button id="startNowBtn" class="sec btn-compact" type="button" title="Startzeit auf aktuelle Uhrzeit setzen">🕒 Jetzt</button>
+        <b class="end-badge">Ende: <span id="end">--:--</span></b>
+        <span class="bar-sep"></span>
+        <label class="inline-field">Plan:
+          <select id="planSelect" title="Gespeicherte Tagespläne"></select>
+        </label>
+        <button id="renamePlanBtn" class="sec btn-compact" type="button" title="Aktuellen Plan umbenennen">✏️</button>
+        <button id="importClipboardBtn" class="ok" type="button" title="Liest kopiertes Gemini-JSON mit 1 Klick aus der Zwischenablage">⚡ Aus Zwischenablage laden</button>
+        <input id="jsonFileInput" type="file" accept=".json,application/json" hidden>
+        <button id="importFileBtn" class="sec" type="button">📁 .json laden</button>
+        <button id="importBtn" class="sec" type="button">📋 Einfügen</button>
+        <button id="exportBtn" class="sec" type="button">💾 .json</button>
+        <button id="exportIcsBtn" class="sec" type="button" title="Exportiert den Tagesplan für Google Kalender / Outlook / Apple Kalender">📅 .ics</button>
+        <button id="deletePlanBtn" class="danger" type="button" title="Aktuell gewählten Plan löschen">Plan löschen</button>
+        <button id="themeBtn" class="sec btn-compact theme-btn" type="button" title="Hell- / Dunkelmodus umschalten">🌙 Dunkel</button>
+      </div>
+
+      <!-- Zeile 2: Bearbeitung, Undo/Redo, Tauschen, Schnellblöcke & Benachrichtigungen -->
+      <div class="bar">
+        <button id="undo" class="sec" type="button" title="Rückgängig (Strg+Z)">↶ Rückgängig</button>
+        <button id="redo" class="sec" type="button" title="Wiederholen (Strg+Y)">↷ Vor</button>
+        <span class="bar-sep"></span>
+        <button id="add" type="button" title="Neue Aufgabe am Ende hinzufügen">+ Aufgabe</button>
+        <button id="addPomodoroBtn" class="work-btn" type="button" title="50-Min-Arbeitsblock + 10-Min-Pflichtpause hinzufügen">+ 🍅 50/10</button>
+        <button id="swapBtn" class="swap-btn" type="button" title="2 markierte Zeilen oder 2 markierte Gruppen tauschen (Alt+X)">⇄ Tauschen</button>
+        <button id="clear" class="sec" type="button">Auswahl aufheben</button>
+        <button id="saveBtn" class="sec" type="button">Speichern</button>
+        <button id="resetBtn" class="sec" type="button">Zurücksetzen</button>
+        <span class="bar-sep"></span>
+        <label class="inline-check"><input id="soundOn" type="checkbox"> Ton bei Zeitablauf</label>
+        <select id="sound" aria-label="Tonart wählen">
+          <option value="gong">Gong</option>
+          <option value="double">Doppelton</option>
+          <option value="click">Klick</option>
+          <option value="high">Hoch</option>
+        </select>
+        <button id="test" class="sec" type="button">Ton testen</button>
+        <label class="inline-check" title="Zeigt bei Blockende zusätzlich eine Desktop-Benachrichtigung"><input id="notifyOn" type="checkbox"> 🔔 Popup</label>
+        <span id="modeBadge" class="mode-badge badge-local">Speicher wird geprüft...</span>
+      </div>
+
+      <!-- Aktiver Tausch-Modus-Banner (erscheint nur, wenn Block A zum Tauschen vorgemerkt ist) -->
+      <div id="swapBanner" class="swap-banner" role="status" aria-live="polite" hidden>
+        <span id="swapBannerText">⇄ Tausch aktiv</span>
+        <div class="swap-banner-actions">
+          <button id="swapExecSelectedBtn" class="swap-btn btn-compact" type="button" hidden>⇄ Mit aktueller Auswahl tauschen</button>
+          <button id="swapCancelBtn" class="sec btn-compact" type="button">Abbrechen (Esc)</button>
+        </div>
+      </div>
+
+      <!-- Live-Dashboard: Tagesfortschritt, Pomodoros & Restzeit -->
+      <div class="stats-strip" id="statsStrip" aria-label="Tagesstatistik">
+        <div class="stat-pill"><span>Fortschritt:</span> <strong id="statProgress">0/0 (0%)</strong></div>
+        <div class="stat-pill"><span>🍅 Pomodoros:</span> <strong id="statPomodoros">0/0</strong></div>
+        <div class="stat-pill"><span>Offene Zeit:</span> <strong id="statRemaining">0 Min</strong></div>
+        <div class="stat-bar-wrap" title="Gesamtfortschritt der abgehakten Minuten">
+          <div id="statProgressBar" class="stat-bar-fill"></div>
+        </div>
+        <span class="stat-hint">💡 Rechtsklick für Optionen · 2 Blöcke markieren + ⇄ Tauschen (Alt+X)</span>
+      </div>
+
+      <!-- Klickbare Statusleiste mit Live-Countdown & Block-Fortschritt -->
+      <button id="status" class="status" type="button" title="Klicken, um zur laufenden Zeile zu scrollen">
+        <div class="status-top">
+          <b id="statusCurrent">Aktuell: außerhalb des Plans</b>
+          <span id="statusCountdown" class="countdown-badge"></span>
+        </div>
+        <small id="statusNext">Danach: erster Block</small>
+        <div class="status-progress"><div id="statusProgressFill" class="status-progress-fill"></div></div>
+      </button>
+
+      <!-- Exakt 8 ausgerichtete Desktop-Spalten -->
+      <div class="head" id="listHead">
+        <span>↕</span>
+        <span>Auswahl</span>
+        <span>Erledigt</span>
+        <span>Zeit</span>
+        <span>Aktivität</span>
+        <span>Dauer</span>
+        <span>Hinweis</span>
+        <span>Aktionen</span>
+      </div>
+      <div id="list"></div>
+
+      <div class="storage-note" id="storageNote">
+        Auto-Speicherung aktiv (Schlüssel: <code id="activeKeyBadge">-</code>).
+      </div>
+    </section>
+
+    <!-- Muss-erledigt-Zettel bewusst ganz unten für maximalen Platz oben -->
+    <section class="panel must-panel" id="mustPanel">
+      <h2>
+        <span>Muss-erledigt-Zettel</span>
+        <small id="mustCount"></small>
+      </h2>
+      <div class="must-add">
+        <input id="mustInput" type="text" placeholder="Wichtige Aufgabe für heute hinzufügen und Enter drücken...">
+        <button id="mustAdd" type="button">+ Hinzufügen</button>
+      </div>
+      <div id="mustList" class="must-list"></div>
+    </section>
+  </main>
+
+  <!-- Modal für manuelles Einfügen -->
+  <div id="importModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <h3 id="modalTitle">Tagesplan aus Gemini einfügen (JSON)</h3>
+      <p class="modal-desc">
+        Füge den JSON-Block aus deinem Gemini-Skill ein. Der Plan wird unter einer eindeutigen ID gespeichert.
+      </p>
+      <textarea id="jsonInput" placeholder='{"planId":"2026-12-19_1200","startTime":"12:00","items":[...],"mustDo":[...]}'></textarea>
+      <div id="importError" class="err"></div>
+      <div class="bar modal-actions">
+        <button id="importCancel" class="sec" type="button">Abbrechen</button>
+        <button id="importConfirm" class="ok" type="button">Plan laden</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Benutzerdefiniertes Rechtsklick-Kontextmenü -->
+  <div id="ctxMenu" class="ctx-menu" role="menu" aria-hidden="true"></div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
